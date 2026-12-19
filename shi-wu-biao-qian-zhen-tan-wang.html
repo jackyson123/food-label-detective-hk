@@ -1,0 +1,908 @@
+<!doctype html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>食物標籤偵探王</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+<style>
+:root{
+  --bg:#f4f1e8; --card:#fffdf7; --ink:#1d2a26; --muted:#5d6d66; --line:#ddd5c2;
+  --teal:#0e6e5c; --teal-dark:#0a4f42; --amber:#e8a020; --amber-soft:#fdf0d3;
+  --red:#d63a2f; --red-soft:#fbe3e0; --green:#2e9e4f; --green-soft:#e0f3e4;
+  --yellow:#e8a020; --yellow-soft:#fdf0d3; --chip:#efe9da; --input:#ffffff;
+  --shadow:0 2px 10px rgba(60,50,20,.08); --radius:16px;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#131a17;--card:#1d2621;--ink:#eef3ee;--muted:#a7b5ab;--line:#33413a;
+  --teal:#3ec9a7;--teal-dark:#8fe3cb;--amber:#f0b84a;--amber-soft:#3a2f14;
+  --red:#ff7a6e;--red-soft:#3d201c;--green:#5fd383;--green-soft:#1c3324;
+  --yellow:#f0b84a;--yellow-soft:#3a2f14;--chip:#27332c;--input:#141c18;
+  --shadow:0 2px 10px rgba(0,0,0,.35);}
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"PingFang HK","PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;
+  font-size:17px;line-height:1.55;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+body.big{font-size:20px}
+.wrap{max-width:920px;margin:0 auto;padding:14px 14px 60px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+/* hero */
+.hero{background:linear-gradient(135deg,var(--teal-dark),var(--teal));color:#fff;border-radius:22px;
+  padding:22px 20px 18px;display:flex;gap:16px;align-items:center;box-shadow:var(--shadow)}
+@media(prefers-color-scheme:dark){.hero{background:linear-gradient(135deg,#0a3a30,#0e5c4b)}}
+.hero svg{flex:0 0 auto}
+.hero h1{margin:0;font-size:1.7rem;letter-spacing:.02em}
+.hero p{margin:4px 0 0;opacity:.92;font-size:.98rem}
+.hero .free{display:inline-block;margin-top:8px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);
+  padding:2px 10px;border-radius:999px;font-size:.85rem}
+/* cards & sections */
+section.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:18px;margin-top:16px;box-shadow:var(--shadow)}
+h2{margin:0 0 6px;font-size:1.25rem;display:flex;align-items:center;gap:8px}
+h2 .no{background:var(--amber);color:#2a1e00;width:28px;height:28px;border-radius:50%;flex:0 0 auto;
+  display:inline-flex;align-items:center;justify-content:center;font-size:.95rem;font-weight:700}
+.sub{color:var(--muted);margin:0 0 12px;font-size:.95rem}
+label.lab{display:block;font-weight:600;margin:14px 0 6px}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button,.chipbtn{min-height:44px;padding:8px 16px;border-radius:999px;border:2px solid var(--line);
+  background:var(--chip);font-weight:600}
+.seg button[aria-pressed="true"],.chipbtn[aria-pressed="true"]{background:var(--teal);border-color:var(--teal);color:#fff}
+@media(prefers-color-scheme:dark){.seg button[aria-pressed="true"],.chipbtn[aria-pressed="true"]{color:#06231c}}
+/* tabs */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{min-height:46px;flex:1 1 auto;padding:8px 10px;border-radius:12px;border:2px solid var(--line);
+  background:var(--chip);font-weight:700}
+.tabs button[aria-selected="true"]{background:var(--amber);border-color:var(--amber);color:#2a1e00}
+.tabpane{display:none}.tabpane.on{display:block}
+.drop{border:2.5px dashed var(--teal);border-radius:14px;padding:22px 14px;text-align:center;background:var(--green-soft)}
+.drop p{margin:6px 0}
+.drop img{max-width:100%;max-height:320px;border-radius:10px;margin-top:10px}
+.bigbtn{min-height:52px;padding:10px 22px;border-radius:14px;border:none;background:var(--teal);color:#fff;
+  font-weight:700;font-size:1.05rem}
+@media(prefers-color-scheme:dark){.bigbtn{color:#06231c}}
+.bigbtn.amber{background:var(--amber);color:#2a1e00}
+.bigbtn.ghost{background:var(--chip);color:var(--ink);border:2px solid var(--line)}
+.bigbtn:disabled{opacity:.5;cursor:wait}
+textarea{width:100%;min-height:150px;padding:12px;border:2px solid var(--line);border-radius:12px;background:var(--input);resize:vertical}
+input[type=text],input[type=number],input[type=search]{min-height:46px;padding:8px 12px;border:2px solid var(--line);
+  border-radius:12px;background:var(--input);width:100%}
+.progress{height:14px;background:var(--chip);border-radius:999px;overflow:hidden;margin-top:10px;display:none}
+.progress i{display:block;height:100%;width:0;background:var(--amber);transition:width .2s}
+.status{margin-top:8px;font-weight:600;min-height:1.4em}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.grid .f label{display:block;font-size:.9rem;color:var(--muted);font-weight:600;margin-bottom:4px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.row>*{flex:1 1 140px}
+input[type=range]{width:100%;height:44px;accent-color:var(--teal)}
+.samples{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.samples button{text-align:left;min-height:64px;padding:12px;border-radius:14px;border:2px solid var(--line);background:var(--chip)}
+.samples button b{display:block;font-size:1.05rem}
+.samples button span{color:var(--muted);font-size:.88rem}
+/* result */
+.scorewrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.ring{position:relative;width:132px;height:132px;flex:0 0 auto}
+.ring svg{transform:rotate(-90deg)}
+.ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .num b{font-size:2.1rem;line-height:1}
+.ring .num span{color:var(--muted);font-size:.82rem}
+.verdict{flex:1 1 240px}
+.verdict .grade{font-size:1.35rem;font-weight:800}
+.factors{margin:8px 0 0;padding-left:20px;color:var(--muted);font-size:.95rem}
+.lights{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px}
+.light{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--input)}
+.light .dot{width:26px;height:26px;border-radius:50%;display:inline-block;vertical-align:-6px;margin-right:8px;border:2px solid rgba(0,0,0,.15)}
+.dot.r{background:var(--red)}.dot.y{background:var(--yellow)}.dot.g{background:var(--green)}.dot.n{background:var(--chip)}
+.light b{font-size:1.02rem}.light .v{font-size:1.25rem;font-weight:800}
+.light small{color:var(--muted);display:block}
+.bar{margin:12px 0}
+.bar .bl{display:flex;justify-content:space-between;gap:8px;font-weight:600;flex-wrap:wrap}
+.bar .bl span:last-child{color:var(--muted);font-weight:500}
+.track{height:16px;background:var(--chip);border-radius:999px;overflow:hidden;margin-top:4px}
+.track i{display:block;height:100%;border-radius:999px;background:var(--green)}
+.track i.mid{background:var(--yellow)}.track i.over{background:var(--red)}
+.overgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:8px}
+.over{border-radius:14px;padding:14px;background:var(--amber-soft);border:1px solid var(--line)}
+.over b{font-size:1.15rem}
+.over p{margin:4px 0 0}
+.warn{border-radius:14px;padding:12px 14px;margin-top:10px;background:var(--red-soft);border:1px solid var(--line)}
+.warn.ok{background:var(--green-soft)}
+.warn ul{margin:4px 0;padding-left:20px}
+.ingchips{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.ing{padding:5px 11px;border-radius:999px;background:var(--chip);border:1px solid var(--line);font-size:.95rem}
+.ing.add{border-color:var(--amber);background:var(--amber-soft);font-weight:600}
+.ing.syn{border-color:var(--red);background:var(--red-soft)}
+.ing.nat{border-color:var(--green);background:var(--green-soft)}
+.legend{font-size:.88rem;color:var(--muted);margin-top:8px}
+table{width:100%;border-collapse:collapse;margin-top:10px}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:var(--chip)}
+td.win{background:var(--green-soft);font-weight:700}
+.listitem{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.listitem button{min-height:40px;padding:6px 14px;border-radius:10px;border:2px solid var(--line);background:var(--chip)}
+.empty{color:var(--muted);padding:10px 0}
+details{margin-top:10px}
+summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+.elist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:12px}
+.ecard{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--input)}
+.ecard b{color:var(--teal-dark)}
+.ecard small{color:var(--muted);display:block}
+.tag{display:inline-block;padding:1px 9px;border-radius:999px;font-size:.8rem;font-weight:700;margin-left:6px;vertical-align:2px}
+.tag.syn{background:var(--red-soft);color:var(--red)}
+.tag.nat{background:var(--green-soft);color:var(--green)}
+.tag.proc{background:var(--amber-soft);color:#8a5d00}
+@media(prefers-color-scheme:dark){.tag.proc{color:var(--amber)}}
+footer{color:var(--muted);font-size:.9rem;margin-top:22px;padding:0 4px}
+footer a{color:var(--teal-dark);padding:6px 0;display:inline-block}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.btnrow .bigbtn{flex:1 1 150px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:999px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .25s;z-index:50;max-width:92vw;text-align:center}
+.toast.show{opacity:1}
+@media(max-width:560px){.hero h1{font-size:1.4rem}.ring{width:112px;height:112px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="hero">
+  <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="10" width="38" height="44" rx="5" fill="#fff" opacity=".95"/><rect x="12" y="17" width="26" height="5" rx="2" fill="#0e6e5c"/><rect x="12" y="26" width="26" height="3.5" rx="1.7" fill="#b9c9c2"/><rect x="12" y="32" width="20" height="3.5" rx="1.7" fill="#b9c9c2"/><rect x="12" y="38" width="23" height="3.5" rx="1.7" fill="#e8a020"/><circle cx="44" cy="44" r="13" fill="none" stroke="#e8a020" stroke-width="5"/><line x1="53" y1="53" x2="61" y2="61" stroke="#e8a020" stroke-width="6" stroke-linecap="round"/></svg>
+  <div>
+    <h1>食物標籤偵探王</h1>
+    <p>影低包裝成分同營養表，即刻查：鹽、糖、脂肪有幾勁，食幾多會超每日上限，有幾多添加劑同人造成分。</p>
+    <span class="free">免費・唔使登入・相片喺你部手機入面分析，唔會上傳</span>
+  </div>
+</header>
+
+<section class="card" aria-label="設定">
+  <h2><span class="no">1</span>邊個食？</h2>
+  <p class="sub">每日上限會跟住轉。長者模式會放大字體。</p>
+  <div class="seg" id="profileSeg" role="group" aria-label="食用者">
+    <button type="button" data-profile="adult" aria-pressed="true">成人</button>
+    <button type="button" data-profile="child" aria-pressed="false">小朋友（約7–10歲）</button>
+    <button type="button" data-profile="elder" aria-pressed="false">長者（大字）</button>
+  </div>
+  <label class="lab">特別關注（可多選）</label>
+  <div class="seg" id="concernSeg" role="group" aria-label="特別關注">
+    <button type="button" data-concern="bp" aria-pressed="false">高血壓・少鹽</button>
+    <button type="button" data-concern="diabetes" aria-pressed="false">糖尿病・少糖</button>
+    <button type="button" data-concern="weight" aria-pressed="false">減重・少熱量</button>
+    <button type="button" data-concern="allergy" aria-pressed="false">食物敏感</button>
+  </div>
+  <label class="lab">食物定飲品？</label>
+  <div class="seg" id="typeSeg" role="group" aria-label="食物類型">
+    <button type="button" data-type="solid" aria-pressed="true">固體食物（每100克）</button>
+    <button type="button" data-type="drink" aria-pressed="false">飲品（每100毫升）</button>
+  </div>
+</section>
+
+<section class="card" aria-label="輸入資料">
+  <h2><span class="no">2</span>畀標籤我查</h2>
+  <p class="sub">影相認字、貼上文字，或者自己入營養表數字，三樣都得。認錯字可以喺下面改返。</p>
+  <div class="tabs" role="tablist" aria-label="輸入方法">
+    <button type="button" role="tab" data-tab="photo" aria-selected="true">影相認字</button>
+    <button type="button" role="tab" data-tab="text" aria-selected="false">貼上文字</button>
+    <button type="button" role="tab" data-tab="manual" aria-selected="false">手入數字</button>
+    <button type="button" role="tab" data-tab="sample" aria-selected="false">試玩範例</button>
+  </div>
+
+  <div class="tabpane on" id="pane-photo">
+    <div class="drop" id="drop">
+      <p><b>影低包裝背面嘅成分表＋營養表</b></p>
+      <p>光線充足、影正啲、唔好反光，認字會準好多。第一次用要下載中文認字包（約幾 MB），之後會快啲。</p>
+      <button type="button" class="bigbtn" id="photoBtn">揀相／影相</button>
+      <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
+      <div><img id="photoPreview" alt="你揀嘅食物標籤相片" hidden></div>
+      <div class="progress" id="ocrProgress"><i></i></div>
+      <p class="status" id="ocrStatus" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <div class="tabpane" id="pane-text">
+    <label class="lab" for="labelText">成分同營養表文字</label>
+    <textarea id="labelText" placeholder="例如：成分：麵粉、棕櫚油、鹽、味精(E621)、香精&#10;營養資料（每100克）：能量450千卡、蛋白質8克、總脂肪18克、飽和脂肪9克、碳水化合物60克、糖3克、鈉1800毫克"></textarea>
+    <div class="btnrow"><button type="button" class="bigbtn" id="parseBtn">分析呢段文字</button></div>
+  </div>
+
+  <div class="tabpane" id="pane-manual">
+    <p class="sub">照營養表填，唔知嘅可以留空。數字會即刻用嚟計下面嘅結果。</p>
+  </div>
+
+  <div class="tabpane" id="pane-sample">
+    <p class="sub">範例數字只供試玩，唔係任何真實品牌。</p>
+    <div class="samples" id="samples"></div>
+  </div>
+
+  <label class="lab" for="foodName">食物名稱</label>
+  <input type="text" id="foodName" value="即食杯麵（範例）" maxlength="40">
+
+  <label class="lab">營養表數字係點標示？</label>
+  <div class="seg" id="basisSeg" role="group" aria-label="標示基準">
+    <button type="button" data-basis="per100" aria-pressed="true">每100克／毫升</button>
+    <button type="button" data-basis="perServing" aria-pressed="false">每份</button>
+  </div>
+
+  <div class="grid" id="nutriGrid" style="margin-top:14px"></div>
+
+  <div class="row" style="margin-top:6px">
+    <div><label class="lab" for="servingSize">每份幾多克／毫升</label>
+      <input type="number" id="servingSize" value="75" min="1" max="5000" inputmode="decimal"></div>
+    <div><label class="lab" for="eatAmount">你打算食幾多克／毫升</label>
+      <input type="number" id="eatAmount" value="75" min="1" max="5000" inputmode="decimal"></div>
+  </div>
+  <input type="range" id="eatRange" min="5" max="500" step="5" value="75" aria-label="打算食嘅份量">
+  <div class="seg" id="eatQuick">
+    <button type="button" data-eat="half">半份</button>
+    <button type="button" data-eat="one">一份</button>
+    <button type="button" data-eat="double">兩份</button>
+    <button type="button" data-eat="hundred">100克</button>
+  </div>
+</section>
+
+<section class="card" id="resultCard" aria-label="分析結果">
+  <h2><span class="no">3</span>偵探報告</h2>
+  <p class="sub" id="resultSub" aria-live="polite"></p>
+  <div class="scorewrap">
+    <div class="ring" aria-hidden="true">
+      <svg width="132" height="132" viewBox="0 0 132 132">
+        <circle cx="66" cy="66" r="56" fill="none" stroke="var(--chip)" stroke-width="13"/>
+        <circle id="ringArc" cx="66" cy="66" r="56" fill="none" stroke="var(--green)" stroke-width="13"
+          stroke-linecap="round" stroke-dasharray="351.8" stroke-dashoffset="60"/>
+      </svg>
+      <div class="num"><b id="scoreNum">–</b><span>偵探分數</span></div>
+    </div>
+    <div class="verdict">
+      <div class="grade" id="gradeText">–</div>
+      <div id="novaText"></div>
+      <ul class="factors" id="factorList"></ul>
+    </div>
+  </div>
+
+  <h3>紅黃綠燈（每100克／毫升）</h3>
+  <div class="lights" id="lights"></div>
+
+  <h3 id="dailyTitle">食呢個份量，佔每日上限幾多？</h3>
+  <div id="dailyBars"></div>
+
+  <h3>食幾多就會爆每日上限？</h3>
+  <div class="overgrid" id="overGrid"></div>
+
+  <div id="warnBox"></div>
+
+  <h3>成分偵查</h3>
+  <div id="ingSummary"></div>
+  <div class="ingchips" id="ingChips"></div>
+  <p class="legend">顏色：<span class="tag syn">人造合成</span><span class="tag proc">加工提取</span><span class="tag nat">天然來源</span>（以常見來源估算，同一添加劑可以有唔同製法）</p>
+  <div id="additiveDetail"></div>
+  <div id="allergenBox"></div>
+
+  <div class="btnrow">
+    <button type="button" class="bigbtn amber" id="speakBtn">廣東話讀報告</button>
+    <button type="button" class="bigbtn ghost" id="addDailyBtn">加入今日累計</button>
+  </div>
+  <div class="btnrow">
+    <button type="button" class="bigbtn ghost" id="setABtn">設為對比 A</button>
+    <button type="button" class="bigbtn ghost" id="setBBtn">設為對比 B</button>
+  </div>
+</section>
+
+<section class="card" aria-label="今日累計">
+  <h2><span class="no">4</span>今日累計</h2>
+  <p class="sub">將食過嘅嘢加埋，睇下今日鹽、糖、脂肪去到邊。紀錄只喺今次開啟有效，關閉後唔會保存。</p>
+  <div id="dailyList"></div>
+  <div id="dailyTotals"></div>
+  <div class="btnrow"><button type="button" class="bigbtn ghost" id="clearDailyBtn">清除今日累計</button></div>
+</section>
+
+<section class="card" aria-label="兩款食物對比">
+  <h2><span class="no">5</span>兩款食物對比</h2>
+  <p class="sub">喺上面報告㩒「設為對比 A／B」，再查另一款食物，就可以逐項比。綠色係較好嗰邊。</p>
+  <div id="compareBox"><p class="empty">未設定對比食物。</p></div>
+</section>
+
+<section class="card" aria-label="E編號小百科">
+  <h2><span class="no">6</span>E編號小百科</h2>
+  <p class="sub">E編號第一個數字代表功能：1色素、2防腐劑、3抗氧化劑、4乳化／增稠、5酸鹼平衡、6增味劑、9甜味劑等。</p>
+  <input type="search" id="eSearch" placeholder="搜尋：例如 621、味精、防腐劑、阿斯巴甜" aria-label="搜尋添加劑">
+  <div class="seg" id="eCats" style="margin-top:10px"></div>
+  <div class="elist" id="eList"></div>
+</section>
+
+<section class="card" aria-label="分享報告">
+  <h2><span class="no">7</span>拎走份報告</h2>
+  <div class="btnrow">
+    <button type="button" class="bigbtn" id="copyBtn">複製文字報告</button>
+    <button type="button" class="bigbtn amber" id="imgBtn">下載報告圖片</button>
+    <button type="button" class="bigbtn ghost" id="txtBtn">下載文字檔</button>
+  </div>
+</section>
+
+<footer>
+  <p><b>點計？</b>成人每日上限：鹽少於5克（鈉2000毫克）、游離糖少於50克（以每日2000千卡計），跟食物安全中心引述世衞建議；總脂肪60克、飽和脂肪20克跟香港營養標籤營養素參考值。紅黃綠燈用英國食物標準局每100克分級。偵探分數同超加工估算係本 app 嘅規則估算，唔係官方評級，亦唔代替醫生或營養師意見；有長期病患請跟醫護指示。</p>
+  <p>來源：
+    <a href="https://www.cfs.gov.hk/sc_chi/multimedia/multimedia_pub/files/trade_201604.pdf" target="_blank" rel="noopener">食物安全中心《食得健康：營養標籤篇》</a>・
+    <a href="https://www.healthyexpress.hk/pages/food-additives" target="_blank" rel="noopener">衞生署《餸您健康》常見食物添加劑</a>
+  </p>
+</footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const fmt=(n,d=1)=>{if(n==null||isNaN(n))return"–";const v=Math.round(n*10**d)/10**d;return String(v).replace(/\.0$/,"")};
+function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2600)}
+
+/* ---------- reference data ---------- */
+const LIMITS={
+ adult:{label:"成人",energy:2000,sodium:2000,sugar:50,fat:60,satfat:20,transfat:2,carbs:300,protein:60,fibre:25},
+ child:{label:"小朋友（約7–10歲）",energy:1700,sodium:1200,sugar:24,fat:55,satfat:18,transfat:2,carbs:250,protein:45,fibre:20},
+ elder:{label:"長者",energy:1900,sodium:2000,sugar:50,fat:60,satfat:20,transfat:2,carbs:280,protein:60,fibre:25}
+};
+const NUTRIENTS=[
+ {key:"energy",label:"能量",unit:"千卡"},
+ {key:"protein",label:"蛋白質",unit:"克",good:true},
+ {key:"fat",label:"總脂肪",unit:"克",light:{solid:[3,17.5],drink:[1.5,8.75]}},
+ {key:"satfat",label:"飽和脂肪",unit:"克",light:{solid:[1.5,5],drink:[0.75,2.5]}},
+ {key:"transfat",label:"反式脂肪",unit:"克"},
+ {key:"carbs",label:"碳水化合物",unit:"克"},
+ {key:"sugar",label:"糖",unit:"克",light:{solid:[5,22.5],drink:[2.5,11.25]}},
+ {key:"fibre",label:"膳食纖維",unit:"克",good:true},
+ {key:"sodium",label:"鈉",unit:"毫克",light:{solid:[120,600],drink:[120,300]}}
+];
+/* origin: nat=天然來源 proc=加工提取 syn=人造合成 */
+const ADDITIVES={
+"100":["薑黃素","色素","nat"],"101":["核黃素（維他命B2）","色素","proc"],"102":["檸檬黃","色素","syn"],
+"104":["喹啉黃","色素","syn"],"110":["日落黃","色素","syn"],"120":["胭脂蟲紅","色素","nat"],
+"122":["偶氮玉紅","色素","syn"],"124":["胭脂紅（麗春紅）","色素","syn"],"127":["赤蘚紅","色素","syn"],
+"129":["誘惑紅","色素","syn"],"132":["靛藍","色素","syn"],"133":["亮藍","色素","syn"],
+"140":["葉綠素","色素","nat"],"141":["葉綠素銅","色素","proc"],"150":["焦糖色","色素","proc"],
+"150d":["亞硫酸銨焦糖色","色素","proc"],"160":["胡蘿蔔素","色素","nat"],"160a":["β-胡蘿蔔素","色素","proc"],
+"160b":["胭脂樹橙","色素","nat"],"162":["甜菜紅","色素","nat"],"163":["花青素","色素","nat"],
+"170":["碳酸鈣","色素／酸鹼平衡","proc"],"171":["二氧化鈦","色素","proc"],"172":["氧化鐵","色素","proc"],
+"200":["山梨酸","防腐劑","proc"],"202":["山梨酸鉀","防腐劑","proc"],"210":["苯甲酸","防腐劑","syn"],
+"211":["苯甲酸鈉","防腐劑","syn"],"212":["苯甲酸鉀","防腐劑","syn"],"220":["二氧化硫","防腐劑","proc"],
+"221":["亞硫酸鈉","防腐劑","proc"],"223":["偏亞硫酸氫鈉","防腐劑","proc"],"224":["偏亞硫酸氫鉀","防腐劑","proc"],
+"234":["乳酸鏈球菌素","防腐劑","proc"],"235":["納他黴素","防腐劑","proc"],"249":["亞硝酸鉀","防腐劑／護色劑","proc"],
+"250":["亞硝酸鈉","防腐劑／護色劑","proc"],"251":["硝酸鈉","防腐劑／護色劑","proc"],"252":["硝酸鉀","防腐劑／護色劑","proc"],
+"260":["醋酸","酸度調節劑","proc"],"262":["醋酸鈉","酸度調節劑","proc"],"270":["乳酸","酸度調節劑","proc"],
+"280":["丙酸","防腐劑","proc"],"282":["丙酸鈣","防腐劑","proc"],"296":["蘋果酸","酸度調節劑","proc"],
+"297":["富馬酸","酸度調節劑","proc"],"300":["抗壞血酸（維他命C）","抗氧化劑","proc"],"301":["抗壞血酸鈉","抗氧化劑","proc"],
+"302":["抗壞血酸鈣","抗氧化劑","proc"],"304":["抗壞血酸棕櫚酸酯","抗氧化劑","proc"],"306":["生育酚（維他命E）","抗氧化劑","nat"],
+"307":["α-生育酚","抗氧化劑","proc"],"310":["沒食子酸丙酯","抗氧化劑","syn"],"315":["異抗壞血酸","抗氧化劑","proc"],
+"316":["異抗壞血酸鈉","抗氧化劑","proc"],"319":["特丁基對苯二酚（TBHQ）","抗氧化劑","syn"],
+"320":["丁基羥基茴香醚（BHA）","抗氧化劑","syn"],"321":["二丁基羥基甲苯（BHT）","抗氧化劑","syn"],
+"322":["卵磷脂","乳化劑","nat"],"325":["乳酸鈉","酸度調節劑／保濕劑","proc"],"326":["乳酸鉀","酸度調節劑","proc"],
+"327":["乳酸鈣","酸度調節劑","proc"],"330":["檸檬酸","酸度調節劑","proc"],"331":["檸檬酸鈉","酸度調節劑","proc"],
+"332":["檸檬酸鉀","酸度調節劑","proc"],"334":["酒石酸","酸度調節劑","nat"],"335":["酒石酸鈉","酸度調節劑","proc"],
+"338":["磷酸","酸度調節劑","proc"],"339":["磷酸鈉","酸度調節劑","proc"],"340":["磷酸鉀","酸度調節劑","proc"],
+"341":["磷酸鈣","酸度調節劑／膨鬆劑","proc"],"385":["乙二胺四乙酸鈣二鈉","抗氧化劑","syn"],
+"400":["海藻酸","增稠劑","nat"],"401":["海藻酸鈉","增稠劑","proc"],"402":["海藻酸鉀","增稠劑","proc"],
+"404":["海藻酸鈣","增稠劑","proc"],"405":["海藻酸丙二醇酯","增稠劑","proc"],"406":["瓊脂","凝膠劑","nat"],
+"407":["卡拉膠","增稠劑","nat"],"407a":["加工麒麟菜","增稠劑","proc"],"410":["刺槐豆膠","增稠劑","nat"],
+"412":["瓜爾膠","增稠劑","nat"],"414":["阿拉伯膠","增稠劑","nat"],"415":["黃原膠","增稠劑","proc"],
+"417":["塔拉膠","增稠劑","nat"],"418":["結冷膠","凝膠劑","proc"],"420":["山梨糖醇","甜味劑／保濕劑","proc"],
+"421":["甘露糖醇","甜味劑","proc"],"422":["甘油","保濕劑","proc"],"425":["魔芋膠","增稠劑","nat"],
+"440":["果膠","凝膠劑","nat"],"442":["磷脂酸銨","乳化劑","proc"],"444":["蔗糖乙酸異丁酸酯","乳化劑","proc"],
+"450":["磷酸鹽（焦磷酸鹽）","酸度調節劑／膨鬆劑","proc"],"451":["三磷酸鹽","穩定劑","proc"],
+"452":["多磷酸鹽","穩定劑","proc"],"460":["纖維素","抗結劑／增稠劑","proc"],"461":["甲基纖維素","增稠劑","proc"],
+"464":["羥丙基甲基纖維素","增稠劑","proc"],"466":["羧甲基纖維素鈉","增稠劑","proc"],
+"471":["單及雙甘油脂肪酸酯","乳化劑","proc"],"472":["甘油酯衍生物","乳化劑","proc"],
+"472e":["雙乙酰酒石酸單雙甘油酯","乳化劑","proc"],"473":["蔗糖脂肪酸酯","乳化劑","proc"],
+"475":["聚甘油脂肪酸酯","乳化劑","proc"],"476":["聚甘油蓖麻醇酸酯","乳化劑","proc"],
+"477":["丙二醇脂肪酸酯","乳化劑","proc"],"481":["硬脂酰乳酸鈉","乳化劑","proc"],
+"482":["硬脂酰乳酸鈣","乳化劑","proc"],"491":["山梨糖醇酐單硬脂酸酯","乳化劑","proc"],
+"492":["山梨糖醇酐三硬脂酸酯","乳化劑","proc"],"500":["碳酸鈉／碳酸氫鈉（梳打粉）","膨鬆劑／酸鹼平衡","proc"],
+"501":["碳酸鉀／碳酸氫鉀","膨鬆劑／酸鹼平衡","proc"],"503":["碳酸銨／碳酸氫銨","膨鬆劑","proc"],
+"504":["碳酸鎂","酸鹼平衡／抗結劑","proc"],"507":["鹽酸","酸度調節劑","proc"],"508":["氯化鉀","增味／酸鹼平衡","proc"],
+"509":["氯化鈣","凝固劑","proc"],"511":["氯化鎂（鹽滷）","凝固劑","proc"],"516":["硫酸鈣","凝固劑","proc"],
+"524":["氫氧化鈉","酸鹼平衡","proc"],"551":["二氧化矽","抗結劑","proc"],"552":["矽酸鈣","抗結劑","proc"],
+"553":["滑石粉","抗結劑","proc"],"570":["脂肪酸","抗結劑／光澤劑","proc"],"575":["葡萄糖酸內酯","酸度調節劑／凝固劑","proc"],
+"576":["葡萄糖酸鈉","酸度調節劑","proc"],"578":["葡萄糖酸鈣","酸度調節劑","proc"],
+"620":["谷氨酸","增味劑","proc"],"621":["味精（谷氨酸鈉）","增味劑","proc"],"622":["谷氨酸鉀","增味劑","proc"],
+"627":["鳥苷酸二鈉","增味劑","proc"],"631":["肌苷酸二鈉","增味劑","proc"],"635":["核糖核苷酸二鈉","增味劑","proc"],
+"640":["甘氨酸","增味劑","proc"],"900":["二甲基矽氧烷","消泡劑","syn"],"901":["蜂蠟","光澤劑","nat"],
+"903":["巴西棕櫚蠟","光澤劑","nat"],"904":["蟲膠","光澤劑","nat"],"905":["微晶蠟","光澤劑","proc"],
+"920":["半胱氨酸","麵粉處理劑","proc"],"927":["偶氮甲酰胺","麵粉處理劑","syn"],
+"950":["安賽蜜","甜味劑","syn"],"951":["阿斯巴甜","甜味劑","syn"],"952":["甜蜜素","甜味劑","syn"],
+"953":["異麥芽酮糖醇","甜味劑","proc"],"954":["糖精","甜味劑","syn"],"955":["三氯蔗糖（蔗糖素）","甜味劑","syn"],
+"957":["索馬甜","甜味劑","nat"],"960":["甜菊糖苷","甜味劑","nat"],"961":["紐甜","甜味劑","syn"],
+"962":["阿斯巴甜乙酰磺胺酸鹽","甜味劑","syn"],"965":["麥芽糖醇","甜味劑","proc"],"966":["乳糖醇","甜味劑","proc"],
+"967":["木糖醇","甜味劑","proc"],"968":["赤蘚糖醇","甜味劑","proc"],"1105":["溶菌酶","防腐劑","proc"],
+"1200":["聚葡萄糖","增稠劑","proc"],"1400":["糊精","增稠劑","proc"],"1404":["氧化澱粉","增稠劑","proc"],
+"1412":["磷酸雙澱粉","增稠劑","proc"],"1414":["乙酰化磷酸雙澱粉","增稠劑","proc"],
+"1420":["乙酰化澱粉","增稠劑","proc"],"1422":["乙酰化己二酸雙澱粉","增稠劑","proc"],
+"1440":["羥丙基澱粉","增稠劑","proc"],"1442":["羥丙基磷酸雙澱粉（修飾澱粉）","增稠劑","proc"],
+"1450":["辛烯基琥珀酸澱粉鈉","乳化劑","proc"],"1505":["檸檬酸三乙酯","穩定劑","proc"],
+"1518":["三醋酸甘油酯","保濕劑","proc"],"1520":["丙二醇","保濕劑","syn"]
+};
+const CAT_BY_DIGIT={"1":"色素","2":"防腐劑","3":"抗氧化劑／酸度調節","4":"增稠／乳化／穩定","5":"酸鹼平衡／抗結","6":"增味劑","9":"甜味劑／光澤劑"};
+function eCategory(code){const d=ADDITIVES[code];if(d)return d[1];return CAT_BY_DIGIT[code[0]]||"其他添加劑"}
+const KEYWORD_ADDITIVES=[
+ ["食用香精","香精","syn"],["香精","香精","syn"],["香料","香料","proc"],["食用香料","香料","proc"],
+ ["味精","增味劑","proc"],["谷氨酸鈉","增味劑","proc"],["防腐劑","防腐劑","proc"],["色素","色素","proc"],
+ ["甜味劑","甜味劑","syn"],["乳化劑","乳化劑","proc"],["增稠劑","增稠劑","proc"],["穩定劑","穩定劑","proc"],
+ ["抗氧化劑","抗氧化劑","proc"],["酸度調節劑","酸度調節劑","proc"],["膨鬆劑","膨鬆劑","proc"],
+ ["抗結劑","抗結劑","proc"],["增味劑","增味劑","proc"],["消泡劑","消泡劑","proc"],["漂白劑","漂白劑","proc"],
+ ["亞硝酸鈉","防腐劑／護色劑","proc"],["苯甲酸鈉","防腐劑","syn"],["山梨酸鉀","防腐劑","proc"],
+ ["阿斯巴甜","甜味劑","syn"],["三氯蔗糖","甜味劑","syn"],["蔗糖素","甜味劑","syn"],["安賽蜜","甜味劑","syn"],
+ ["糖精","甜味劑","syn"],["甜蜜素","甜味劑","syn"],["甜菊糖","甜味劑","nat"],["赤蘚糖醇","甜味劑","proc"],
+ ["木糖醇","甜味劑","proc"],["檸檬酸","酸度調節劑","proc"],["卡拉膠","增稠劑","nat"],["黃原膠","增稠劑","proc"],
+ ["卵磷脂","乳化劑","nat"],["焦糖色","色素","proc"],["修飾澱粉","增稠劑","proc"],["變性澱粉","增稠劑","proc"],
+ ["氫化植物油","加工油脂","proc"],["部分氫化","加工油脂","proc"],["起酥油","加工油脂","proc"],
+ ["人造牛油","加工油脂","proc"],["植脂末","加工配料","proc"],["奶精","加工配料","proc"],
+ ["麥芽糊精","加工配料","proc"],["葡萄糖漿","加工糖漿","proc"],["果葡糖漿","加工糖漿","proc"],
+ ["高果糖玉米糖漿","加工糖漿","proc"],["轉化糖漿","加工糖漿","proc"],["水解植物蛋白","增味配料","proc"],
+ ["酵母提取物","增味配料","proc"],["二氧化硫","防腐劑","proc"],["碳酸氫鈉","膨鬆劑","proc"],
+ ["碳酸氫銨","膨鬆劑","proc"],["磷酸鹽","穩定劑","proc"],["多磷酸鹽","穩定劑","proc"]
+];
+const HIDDEN_SUGAR=["白砂糖","砂糖","蔗糖","葡萄糖","果糖","麥芽糖","乳糖","糖漿","蜂蜜","蜜糖","濃縮果汁","果汁濃縮","椰糖","紅糖","黑糖","冰糖","麥芽糊精","糊精","龍舌蘭","楓糖"];
+const ALLERGENS=[
+ ["麩質／小麥",["小麥","麩質","麵粉","麥芽","大麥","黑麥","燕麥","wheat","gluten","barley","rye","oat"]],
+ ["甲殼類",["蝦","蟹","龍蝦","甲殼","shrimp","prawn","crab","lobster"]],
+ ["蛋",["雞蛋","蛋黃","蛋白","蛋液","全蛋","egg"]],
+ ["魚",["魚肉","魚粉","鯷魚","魚露","魚醬","fish","anchovy"]],
+ ["花生",["花生","peanut"]],
+ ["大豆",["大豆","黃豆","豆粉","醬油","豆豉","soy","soya"]],
+ ["奶／乳製品",["牛奶","奶粉","乳清","芝士","奶油","牛油","乳酪","煉奶","milk","whey","cheese","butter","lactose"]],
+ ["堅果",["杏仁","核桃","腰果","榛子","開心果","碧根果","夏威夷果","松子","almond","walnut","cashew","hazelnut","pistachio"]],
+ ["芹菜",["芹菜","celery"]],["芥末",["芥末","mustard"]],["芝麻",["芝麻","sesame"]],
+ ["二氧化硫／亞硫酸鹽",["二氧化硫","亞硫酸","sulphur dioxide","sulfite","sulphite"]],
+ ["羽扇豆",["羽扇豆","lupin"]],["軟體動物",["蠔","蜆","青口","魷魚","墨魚","鮑魚","oyster","mussel","squid"]]
+];
+const SAMPLES=[
+ {name:"即食杯麵（範例）",desc:"高鹽高脂嘅經典例子",type:"solid",serving:75,
+  ingredients:"成分：小麥粉、棕櫚油、鹽、味精(E621)、醬油粉、脫水蔬菜、食用香精、焦糖色(E150d)、酸度調節劑(E501)、色素(E101)",
+  n:{energy:450,protein:8,fat:18,satfat:9,transfat:0.1,carbs:60,sugar:3,fibre:2,sodium:1800}},
+ {name:"可樂汽水（範例）",desc:"一罐糖分有幾多？",type:"drink",serving:330,
+  ingredients:"成分：碳酸水、白砂糖、焦糖色(E150d)、磷酸(E338)、食用香精、咖啡因",
+  n:{energy:42,protein:0,fat:0,satfat:0,transfat:0,carbs:10.6,sugar:10.6,fibre:0,sodium:10}},
+ {name:"朱古力餅乾（範例）",desc:"隱藏糖同飽和脂肪",type:"solid",serving:40,
+  ingredients:"成分：小麥粉、白砂糖、棕櫚油、葡萄糖漿、全脂奶粉、可可粉、膨鬆劑(碳酸氫鈉E500、碳酸氫銨E503)、鹽、大豆卵磷脂(E322)、食用香精",
+  n:{energy:480,protein:5,fat:22,satfat:11,transfat:0.2,carbs:65,sugar:28,fibre:3,sodium:350}},
+ {name:"原味乳酪（範例）",desc:"成分簡單嘅對照組",type:"solid",serving:100,
+  ingredients:"成分：生牛乳、乳酸菌",
+  n:{energy:65,protein:3.5,fat:3.2,satfat:2,transfat:0.1,carbs:5,sugar:4.5,fibre:0,sodium:45}}
+];
+</script>
+<script>
+/* ---------- state ---------- */
+const state={profile:"adult",concerns:new Set(),type:"solid",basis:"per100",
+  daily:[],compareA:null,compareB:null,last:null,ingredientsText:""};
+const unitWord=()=>state.type==="drink"?"毫升":"克";
+
+/* nutrition inputs */
+$("#nutriGrid").innerHTML=NUTRIENTS.map(n=>
+ `<div class="f"><label for="n-${n.key}">${n.label}（${n.unit}）</label>
+  <input type="number" id="n-${n.key}" min="0" step="any" inputmode="decimal" placeholder="—"></div>`).join("");
+function readNutrition(){const o={};for(const n of NUTRIENTS){const v=parseFloat($("#n-"+n.key).value);o[n.key]=isNaN(v)?null:v}return o}
+function writeNutrition(o){for(const n of NUTRIENTS)$("#n-"+n.key).value=(o[n.key]==null?"":o[n.key])}
+function per100Values(){const raw=readNutrition(),serv=parseFloat($("#servingSize").value)||100;
+  if(state.basis==="per100")return raw;const o={};
+  for(const k in raw)o[k]=raw[k]==null?null:raw[k]*100/serv;return o}
+
+/* segmented controls */
+function segWire(id,attr,fn){$(id).addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  $$(id+" button").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));fn(b.dataset[attr])})}
+segWire("#profileSeg","profile",v=>{state.profile=v;document.body.classList.toggle("big",v==="elder");analyze()});
+segWire("#typeSeg","type",v=>{state.type=v;analyze()});
+segWire("#basisSeg","basis",v=>{state.basis=v;analyze()});
+$("#concernSeg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  const on=b.getAttribute("aria-pressed")==="true";b.setAttribute("aria-pressed",String(!on));
+  on?state.concerns.delete(b.dataset.concern):state.concerns.add(b.dataset.concern);analyze()});
+
+/* tabs */
+$$(".tabs button").forEach(b=>b.addEventListener("click",()=>{
+  $$(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b?"true":"false"));
+  $$(".tabpane").forEach(p=>p.classList.toggle("on",p.id==="pane-"+b.dataset.tab))}));
+function showTab(name){$$(".tabs button").find(b=>b.dataset.tab===name)?.click()}
+
+/* samples */
+$("#samples").innerHTML=SAMPLES.map((s,i)=>`<button type="button" data-i="${i}"><b>${s.name}</b><span>${s.desc}</span></button>`).join("");
+$("#samples").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;loadSample(+b.dataset.i)});
+function loadSample(i){const s=SAMPLES[i];
+  $("#foodName").value=s.name;state.type=s.type;state.basis="per100";
+  $$("#typeSeg button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.type===s.type?"true":"false"));
+  $$("#basisSeg button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.basis==="per100"?"true":"false"));
+  $("#servingSize").value=s.serving;$("#eatAmount").value=s.serving;$("#eatRange").value=Math.min(500,s.serving);
+  $("#labelText").value=s.ingredients;state.ingredientsText=s.ingredients;writeNutrition(s.n);analyze();
+  $("#resultCard").scrollIntoView({behavior:"smooth",block:"start"})}
+
+/* eat amount sync */
+$("#eatRange").addEventListener("input",e=>{$("#eatAmount").value=e.target.value;analyze()});
+$("#eatAmount").addEventListener("input",e=>{const v=parseFloat(e.target.value);if(!isNaN(v))$("#eatRange").value=Math.min(500,Math.max(5,v));analyze()});
+$("#eatQuick").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  const serv=parseFloat($("#servingSize").value)||100;
+  const v={half:serv/2,one:serv,double:serv*2,hundred:100}[b.dataset.eat];
+  $("#eatAmount").value=fmt(v,0);$("#eatRange").value=Math.min(500,v);analyze()});
+["servingSize","foodName"].forEach(id=>$("#"+id).addEventListener("input",analyze));
+NUTRIENTS.forEach(n=>$("#n-"+n.key).addEventListener("input",analyze));
+$("#labelText").addEventListener("input",e=>{state.ingredientsText=e.target.value;analyze()});
+/* ---------- parsing label text ---------- */
+function normalizeText(t){return (t||"")
+  .replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0))
+  .replace(/[．。]/g,".").replace(/，/g,", ").replace(/：/g,":").replace(/（/g,"(").replace(/）/g,")")
+  .replace(/(\d)\s*,\s*(\d{3}\b)/g,"$1$2")}
+const LINE_RULES=[
+ ["satfat",/飽和脂肪|saturated/i],["transfat",/反式脂肪|trans/i],
+ ["sodium",/鈉|sodium/i],["salt",/(^|[^鈉])鹽|salt/i],
+ ["sugar",/(^|[^碳水化合物])糖(?!醇)|sugars?\b/i],
+ ["fibre",/膳食纖維|纖維|fibre|fiber/i],
+ ["protein",/蛋白質|protein/i],
+ ["fat",/總脂肪|脂肪|total fat|\bfat\b/i],
+ ["carbs",/碳水化合物|carbohydrate/i],
+ ["energy",/能量|熱量|energy|calories|kcal|千卡|千焦/i]
+];
+function parseNutritionText(rawText){
+  const text=normalizeText(rawText),found={};let serving=null,basis=null;
+  const servM=text.match(/(?:每份|食用分量|份量|serving size)[^\d]{0,14}(\d+(?:\.\d+)?)\s*(克|g|毫升|ml)/i)
+    ||text.match(/\((\d+(?:\.\d+)?)\s*(克|g|毫升|ml)\)\s*(?:每份|per serving)/i);
+  if(servM)serving=parseFloat(servM[1]);
+  if(/每\s*100\s*(克|毫升|g|ml)|per\s*100/i.test(text))basis="per100";
+  else if(/每份|per serving/i.test(text))basis="perServing";
+  const lines=text.split(/[\n;；]+/);
+  for(const line of lines){
+    for(const [key,re] of LINE_RULES){
+      if(found[key]!=null||!re.test(line))continue;
+      const after=line.slice(line.search(re));
+      const numM=after.match(/(\d+(?:\.\d+)?)\s*(千卡|kcal|千焦|kj|毫克|mg|克|g|毫升|ml)?/i);
+      if(!numM)continue;
+      let v=parseFloat(numM[1]);const unit=(numM[2]||"").toLowerCase();
+      if(key==="energy"&&/千焦|kj/.test(unit))v=v/4.184;
+      if(key==="sodium"&&(unit==="克"||unit==="g")&&v<20)v=v*1000;
+      if(key!=="energy"&&key!=="sodium"&&(unit==="毫克"||unit==="mg"))v=v/1000;
+      if(key==="salt"){if(found.sodium==null)found.sodium=(unit==="毫克"||unit==="mg"?v:v*1000)*0.4;continue}
+      found[key]=Math.round(v*100)/100;break;
+    }
+  }
+  /* fallback: standalone kcal */
+  if(found.energy==null){const m=text.match(/(\d+(?:\.\d+)?)\s*(千卡|kcal)/i);if(m)found.energy=parseFloat(m[1])}
+  return {found,serving,basis};
+}
+function extractIngredients(rawText){
+  let text=normalizeText(rawText);
+  const m=text.match(/(?:成分|配料|原料|ingredients?)\s*:?/i);
+  if(m)text=text.slice(m.index+m[0].length);
+  text=text.split(/營養(?:資料|成分|標籤)|nutrition facts|過敏原|致敏|保存方法|此日期前|製造商|產地|淨重|淨含量/i)[0];
+  return text.trim();
+}
+function splitIngredients(text){
+  const items=[];let depth=0,cur="";
+  for(const ch of text){
+    if(ch==="("||ch==="（")depth++;if(ch===")"||ch==="）")depth=Math.max(0,depth-1);
+    if(depth===0&&"、,，;；·・\n".includes(ch)){if(cur.trim())items.push(cur.trim());cur=""}
+    else cur+=ch;
+  }
+  if(cur.trim())items.push(cur.trim());
+  return items.map(s=>s.replace(/^[0-9]+[.)、]\s*/,"").replace(/\s+/g," ").trim())
+    .filter(s=>s.length>0&&s.length<60&&!/^\d+(\.\d+)?\s*(克|g|毫升|ml|%)$/i.test(s));
+}
+function analyzeIngredients(rawText){
+  const ingText=extractIngredients(rawText||"");
+  const items=splitIngredients(ingText);
+  const full=normalizeText(rawText||"");
+  const additives=new Map();
+  for(const m of full.matchAll(/\bE\s?(\d{3,4}[a-z]?)\b/gi)){
+    const code=m[1].toLowerCase();if(additives.has(code))continue;
+    const d=ADDITIVES[code];
+    additives.set(code,{code:"E"+code.toUpperCase(),name:d?d[0]:"未收錄名稱",cat:eCategory(code),origin:d?d[2]:"proc"});
+  }
+  const keywordHits=[];
+  const GENERIC=["防腐劑","色素","甜味劑","乳化劑","增稠劑","穩定劑","抗氧化劑","酸度調節劑","膨鬆劑","抗結劑","增味劑","消泡劑","漂白劑"];
+  for(const [kw,cat,origin] of KEYWORD_ADDITIVES){
+    /* 「色素(E101)」呢類功能名＋編號係同一項，唔好重複計 */
+    if(GENERIC.includes(kw)&&(new RegExp(kw+"\\s*\\([^)]*E\\s?\\d","i").test(full)
+      ||[...additives.values()].some(a=>a.cat.includes(kw.replace(/劑$/,""))||a.cat.includes(kw))))continue;
+    if(full.includes(kw)&&![...additives.values()].some(a=>a.name.includes(kw)||kw.includes(a.name.split("（")[0])))
+      if(!keywordHits.some(h=>h.name===kw||h.name.includes(kw)||kw.includes(h.name)))
+        keywordHits.push({code:"",name:kw,cat,origin});
+  }
+  const allAdd=[...additives.values(),...keywordHits];
+  const allergens=ALLERGENS.filter(([,words])=>words.some(w=>full.toLowerCase().includes(w.toLowerCase()))).map(a=>a[0]);
+  const hiddenSugar=HIDDEN_SUGAR.filter(w=>full.includes(w));
+  const isAdditiveItem=item=>{
+    const em=item.match(/\bE\s?(\d{3,4}[a-z]?)\b/i);
+    if(em){const d=ADDITIVES[em[1].toLowerCase()];return d?d[2]:"proc"}
+    for(const [kw,,origin] of KEYWORD_ADDITIVES)if(item.includes(kw))return origin;
+    return null;
+  };
+  return {items,additives:allAdd,allergens,hiddenSugar,
+    itemOrigin:items.map(isAdditiveItem),
+    counts:{nat:allAdd.filter(a=>a.origin==="nat").length,
+            proc:allAdd.filter(a=>a.origin==="proc").length,
+            syn:allAdd.filter(a=>a.origin==="syn").length}};
+}
+$("#parseBtn").addEventListener("click",()=>{
+  const text=$("#labelText").value;state.ingredientsText=text;
+  const {found,serving,basis}=parseNutritionText(text);
+  const cur=readNutrition();writeNutrition({...cur,...found});
+  if(serving){$("#servingSize").value=serving;$("#eatAmount").value=serving;$("#eatRange").value=Math.min(500,serving)}
+  if(basis){state.basis=basis;$$("#basisSeg button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.basis===basis?"true":"false"))}
+  const n=Object.keys(found).length;
+  toast(n?`認到 ${n} 項營養數字，請核對下面格仔`:"認唔到營養數字，可以手入或者影清楚啲");
+  analyze();$("#resultCard").scrollIntoView({behavior:"smooth"});
+});
+/* ---------- analysis & rendering ---------- */
+const ORIGIN_LABEL={nat:"天然來源",proc:"加工提取",syn:"人造合成"};
+function lightOf(n,v){if(v==null||!n.light)return"n";const[lo,hi]=n.light[state.type];
+  return v>hi?"r":v>lo?"y":"g"}
+function analyze(){
+  const per100=per100Values();
+  const eat=parseFloat($("#eatAmount").value)||0;
+  const serving=parseFloat($("#servingSize").value)||null;
+  const limits=LIMITS[state.profile];
+  const intake={};for(const k in per100)intake[k]=per100[k]==null?null:per100[k]*eat/100;
+  const ing=analyzeIngredients(state.ingredientsText||$("#labelText").value);
+  const name=$("#foodName").value.trim()||"呢款食物";
+  const hasData=Object.values(per100).some(v=>v!=null)||ing.items.length>0;
+
+  /* score */
+  let score=100;const factors=[];
+  const deduct=(pts,why)=>{if(pts>0){score-=pts;factors.push(why)}};
+  for(const n of NUTRIENTS){if(!n.light)continue;const l=lightOf(n,per100[n.key]);
+    if(l==="r")deduct(12,`${n.label}紅燈（每100${unitWord()} ${fmt(per100[n.key])}${n.unit}）`);
+    else if(l==="y")deduct(5,`${n.label}黃燈（每100${unitWord()} ${fmt(per100[n.key])}${n.unit}）`)}
+  if(per100.transfat>0.1)deduct(8,`有反式脂肪 ${fmt(per100.transfat)}克`);
+  deduct(Math.min(24,ing.additives.length*3),ing.additives.length?`查到 ${ing.additives.length} 種添加劑／加工配料`:"");
+  deduct(Math.min(10,ing.counts.syn*2),ing.counts.syn?`其中 ${ing.counts.syn} 種屬人造合成`:"");
+  if(ing.additives.some(a=>/香精|香料/.test(a.name)))deduct(6,"有香精／香料");
+  if(ing.additives.some(a=>a.cat==="甜味劑"))deduct(5,"有人造／代糖甜味劑");
+  deduct(Math.min(12,Math.max(0,ing.hiddenSugar.length-1)*4),
+    ing.hiddenSugar.length>1?`糖有 ${ing.hiddenSugar.length} 種叫法（${ing.hiddenSugar.join("、")}）`:"");
+  if(ing.items.length>25)deduct(12,`成分多達 ${ing.items.length} 項`);
+  else if(ing.items.length>15)deduct(8,`成分有 ${ing.items.length} 項`);
+  if(per100.fibre>=3){score+=3;factors.push("膳食纖維唔錯（+3）")}
+  if(per100.protein>=10&&state.type==="solid"){score+=3;factors.push("蛋白質唔錯（+3）")}
+  score=Math.max(0,Math.min(100,Math.round(score)));
+  const grade=score>=85?["A 級・幾乾淨","成分簡單，鹽糖脂肪都受控，可以安心食。"]:
+    score>=70?["B 級・大致OK","整體唔差，留意下面黃燈項目，唔好日日大量食。"]:
+    score>=55?["C 級・要節制","有啲項目偏高，偶爾食、控制份量會好啲。"]:
+    score>=40?["D 級・幾加工","鹽／糖／脂肪或者添加劑偏多，建議少食。"]:
+              ["E 級・偵探警告","多項紅燈或者添加劑好多，盡量避免或者只食少少。"];
+  const nova=(ing.additives.length>=3||ing.additives.some(a=>/香精|甜味劑|乳化劑/.test(a.name+a.cat)))
+    ?"超加工估算：偏向超加工食品（NOVA 第4級）——有齊多種工業配料／添加劑。"
+    :ing.additives.length>=1?"超加工估算：加工食品（NOVA 第3級左右）。"
+    :ing.items.length?"超加工估算：成分簡單，接近原形／輕加工食物。":"超加工估算：未有成分資料。";
+
+  state.last={name,per100,intake,eat,serving,score,grade:grade[0],ing,limits,profile:state.profile,type:state.type};
+
+  $("#resultSub").textContent=hasData?`${name}・${limits.label}每日上限・打算食 ${fmt(eat,0)}${unitWord()}`:"入咗標籤資料之後，報告會喺度出現。";
+  $("#scoreNum").textContent=hasData?score:"–";
+  const arc=$("#ringArc");arc.style.strokeDashoffset=String(351.8*(1-score/100));
+  arc.style.stroke=score>=70?"var(--green)":score>=45?"var(--yellow)":"var(--red)";
+  $("#gradeText").textContent=hasData?grade[0]:"未有資料";
+  $("#novaText").innerHTML=hasData?`<p style="margin:4px 0">${grade[1]}</p><p style="margin:4px 0;color:var(--muted)">${nova}</p>`:"";
+  $("#factorList").innerHTML=factors.length?factors.map(f=>`<li>${f}</li>`).join(""):"<li>冇明顯扣分項目。</li>";
+
+  /* traffic lights */
+  $("#lights").innerHTML=NUTRIENTS.filter(n=>n.light).map(n=>{
+    const v=per100[n.key],l=lightOf(n,v);
+    const word=l==="r"?"高・紅燈":l==="y"?"中・黃燈":l==="g"?"低・綠燈":"未有數字";
+    let extra="";
+    if(n.key==="sodium"&&v!=null)extra=`≈ ${fmt(v/400,2)}克鹽`;
+    if(n.key==="sugar"&&v!=null)extra=`≈ ${fmt(v/4)}粒方糖`;
+    return `<div class="light"><span class="dot ${l}"></span><b>${n.label}</b>
+      <div class="v">${v==null?"–":fmt(v)+n.unit}</div><small>每100${unitWord()}・${word}${extra?"・"+extra:""}</small></div>`}).join("");
+
+  /* daily bars */
+  $("#dailyTitle").textContent=`食 ${fmt(eat,0)}${unitWord()}，佔${limits.label}每日上限幾多？`;
+  const barKeys=["energy","sodium","sugar","fat","satfat","transfat","carbs","protein","fibre"];
+  $("#dailyBars").innerHTML=barKeys.filter(k=>intake[k]!=null).map(k=>{
+    const n=NUTRIENTS.find(x=>x.key===k),lim=limits[k],pct=lim?intake[k]/lim*100:0;
+    const cls=n.good?"":pct>=100?"over":pct>=50?"mid":"";
+    let note=`${fmt(intake[k])}${n.unit} / 每日${n.good?"目標":"上限"} ${lim}${n.unit}`;
+    if(k==="sodium")note+=`（≈${fmt(intake[k]/400,2)}克鹽，上限5克）`;
+    if(k==="sugar")note+=`（≈${fmt(intake[k]/4)}粒方糖）`;
+    if(k==="energy")note+=`（約${fmt(intake[k]/250)}碗白飯熱量）`;
+    return `<div class="bar"><div class="bl"><span>${n.label} ${fmt(pct,0)}%</span><span>${note}</span></div>
+      <div class="track"><i class="${cls}" style="width:${Math.min(100,pct)}%"></i></div></div>`}).join("")
+    ||'<p class="empty">未有營養數字。</p>';
+
+  /* how much to exceed */
+  const overKeys=[["sodium","鹽（鈉）"],["sugar","糖"],["satfat","飽和脂肪"],["energy","熱量"]];
+  $("#overGrid").innerHTML=overKeys.filter(([k])=>per100[k]>0).map(([k,label])=>{
+    const grams=limits[k]/per100[k]*100;
+    const servTxt=serving?`，即約 ${fmt(grams/serving)} 份`:"";
+    const pctEat=intake[k]/limits[k]*100;
+    return `<div class="over"><b>${label}</b><p>食約 <b>${fmt(grams,0)}${unitWord()}</b>${servTxt}，
+      就用晒成日上限。</p><p>你打算食嘅份量已經佔 ${fmt(pctEat,0)}%。</p></div>`}).join("")
+    ||'<p class="empty">入咗營養數字先計到。</p>';
+
+  /* warnings */
+  const warns=[];
+  if(state.concerns.has("bp")&&per100.sodium!=null&&(per100.sodium>600||intake.sodium>limits.sodium*0.3))
+    warns.push(`高血壓關注：呢個份量鈉有 ${fmt(intake.sodium,0)}毫克（≈${fmt(intake.sodium/400,2)}克鹽），佔成日上限 ${fmt(intake.sodium/limits.sodium*100,0)}%，今日其他餐要清淡啲。`);
+  if(state.concerns.has("diabetes")&&per100.sugar!=null&&(per100.sugar>10||intake.sugar>limits.sugar*0.3))
+    warns.push(`糖尿病關注：呢個份量糖有 ${fmt(intake.sugar)}克（≈${fmt(intake.sugar/4)}粒方糖），碳水化合物 ${fmt(intake.carbs)}克，請按你嘅餐單同醫護指示決定。`);
+  if(state.concerns.has("weight")&&per100.energy!=null&&((state.type==="solid"&&per100.energy>400)||(state.type==="drink"&&per100.energy>40)))
+    warns.push(`減重關注：熱量密度偏高（每100${unitWord()} ${fmt(per100.energy,0)}千卡），細細份都好多熱量。`);
+  if(per100.transfat>0)warns.push(`有反式脂肪 ${fmt(per100.transfat)}克／每100${unitWord()}，世衞建議盡量避免。`);
+  if(/咖啡因|caffeine/i.test(state.ingredientsText||""))warns.push("成分有咖啡因，小朋友同孕婦要留意。");
+  if(state.profile==="child"&&ing.additives.some(a=>["102","104","110","122","124","129"].includes(a.code.slice(1))))
+    warns.push("有部分合成色素（E102／104／110／122／124／129）喺歐盟要加註可能影響兒童專注力嘅警告。");
+  $("#warnBox").innerHTML=warns.length
+    ?`<div class="warn"><b>特別提醒</b><ul>${warns.map(w=>`<li>${w}</li>`).join("")}</ul></div>`
+    :(hasData?`<div class="warn ok"><b>特別提醒</b><p style="margin:4px 0">按你揀嘅關注項目，冇觸發額外警告。</p></div>`:"");
+
+  /* ingredients */
+  const total=ing.items.length,addN=ing.additives.length;
+  $("#ingSummary").innerHTML=total||addN?`<p style="margin:6px 0">成分表有 <b>${total}</b> 項，
+    查到 <b>${addN}</b> 種添加劑／加工配料${total?`（約佔成分表 ${fmt(Math.min(100,addN/Math.max(total,1)*100),0)}%）`:""}：
+    人造合成 <b>${ing.counts.syn}</b> 種、加工提取 <b>${ing.counts.proc}</b> 種、天然來源 <b>${ing.counts.nat}</b> 種。</p>
+    ${total?`<p style="margin:6px 0">排頭三位（份量最多）：<b>${ing.items.slice(0,3).join("、")}</b>。成分表係按重量由多至少排，頭幾位先係主角。</p>`:""}
+    ${ing.hiddenSugar.length?`<p style="margin:6px 0">糖嘅叫法：${ing.hiddenSugar.join("、")}——分開寫會令糖好似排得好後，其實加埋可能好多。</p>`:""}`
+    :'<p class="empty">未有成分文字。影相或者貼上成分表，偵探先查到添加劑。</p>';
+  $("#ingChips").innerHTML=ing.items.map((item,i)=>{
+    const o=ing.itemOrigin[i];
+    return `<span class="ing ${o==="syn"?"syn":o==="nat"?"nat":o?"add":""}">${item}</span>`}).join("");
+  $("#additiveDetail").innerHTML=addN?`<details open><summary>添加劑逐個睇（${addN}種）</summary>
+    <table><thead><tr><th>編號</th><th>名稱</th><th>功能</th><th>來源估算</th></tr></thead><tbody>
+    ${ing.additives.map(a=>`<tr><td>${a.code||"—"}</td><td>${a.name}</td><td>${a.cat}</td>
+      <td><span class="tag ${a.origin==="syn"?"syn":a.origin==="nat"?"nat":"proc"}">${ORIGIN_LABEL[a.origin]}</span></td></tr>`).join("")}
+    </tbody></table><p class="legend">添加劑唔等於有害——獲准使用嘅添加劑經過安全評估，重點係唔好長期大量食超加工食品，同埋敏感人士要留意個別成分。</p></details>`:"";
+  $("#allergenBox").innerHTML=ing.allergens.length
+    ?`<div class="warn"><b>可能致敏成分</b><p style="margin:4px 0">${ing.allergens.join("、")}。有食物敏感嘅人請再核對包裝上嘅過敏原聲明。</p></div>`
+    :(total?`<div class="warn ok"><b>可能致敏成分</b><p style="margin:4px 0">喺成分表入面認唔到常見致敏原，但生產線交叉污染要睇包裝聲明。</p></div>`:"");
+  renderDaily();renderCompare();
+}
+/* ---------- daily cumulative & compare ---------- */
+$("#addDailyBtn").addEventListener("click",()=>{
+  if(!state.last)return;
+  state.daily.push({name:state.last.name,eat:state.last.eat,type:state.last.type,intake:{...state.last.intake}});
+  toast("加咗入今日累計");renderDaily();
+  $("#dailyList").scrollIntoView({behavior:"smooth",block:"center"});
+});
+$("#clearDailyBtn").addEventListener("click",()=>{state.daily=[];renderDaily();toast("清除咗")});
+function renderDaily(){
+  const box=$("#dailyList"),tot=$("#dailyTotals");if(!box)return;
+  if(!state.daily.length){box.innerHTML='<p class="empty">未加入任何食物。</p>';tot.innerHTML="";return}
+  box.innerHTML=state.daily.map((d,i)=>`<div class="listitem"><span><b>${d.name}</b>
+    ${fmt(d.eat,0)}${d.type==="drink"?"毫升":"克"}・${fmt(d.intake.energy,0)}千卡・鈉${fmt(d.intake.sodium,0)}毫克・糖${fmt(d.intake.sugar)}克</span>
+    <button type="button" data-del="${i}">刪除</button></div>`).join("");
+  box.querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",()=>{
+    state.daily.splice(+b.dataset.del,1);renderDaily()}));
+  const limits=LIMITS[state.profile],sum={};
+  for(const d of state.daily)for(const k in d.intake)if(d.intake[k]!=null)sum[k]=(sum[k]||0)+d.intake[k];
+  tot.innerHTML=["energy","sodium","sugar","fat","satfat"].filter(k=>sum[k]!=null).map(k=>{
+    const n=NUTRIENTS.find(x=>x.key===k),pct=sum[k]/limits[k]*100;
+    const cls=pct>=100?"over":pct>=70?"mid":"";
+    return `<div class="bar"><div class="bl"><span>今日${n.label} ${fmt(pct,0)}%</span>
+      <span>${fmt(sum[k])}${n.unit} / 上限 ${limits[k]}${n.unit}${pct>=100?"・已經超咗！":""}</span></div>
+      <div class="track"><i class="${cls}" style="width:${Math.min(100,pct)}%"></i></div></div>`}).join("");
+}
+$("#setABtn").addEventListener("click",()=>{state.compareA=snapshot();toast("設咗做對比 A");renderCompare()});
+$("#setBBtn").addEventListener("click",()=>{state.compareB=snapshot();toast("設咗做對比 B");renderCompare()});
+function snapshot(){const l=state.last;return l?{name:l.name,per100:{...l.per100},score:l.score,
+  addN:l.ing.additives.length,syn:l.ing.counts.syn,type:l.type}:null}
+function renderCompare(){
+  const box=$("#compareBox");if(!box)return;const A=state.compareA,B=state.compareB;
+  if(!A&&!B){box.innerHTML='<p class="empty">未設定對比食物。</p>';return}
+  if(!A||!B){box.innerHTML=`<p class="empty">已設定 ${A?A.name:B.name}，再查另一款食物並設為 ${A?"B":"A"}。</p>`;return}
+  const rows=[["偵探分數",A.score,B.score,"分",true],
+    ...NUTRIENTS.map(n=>[n.label+"（每100）",A.per100[n.key],B.per100[n.key],n.unit,!!n.good]),
+    ["添加劑種類",A.addN,B.addN,"種",false],["人造合成種類",A.syn,B.syn,"種",false]];
+  box.innerHTML=`<div style="overflow-x:auto"><table><thead><tr><th>項目</th><th>A：${A.name}</th><th>B：${B.name}</th></tr></thead><tbody>
+    ${rows.map(([label,a,b,unit,higher])=>{
+      const aWin=a!=null&&b!=null&&a!==b&&(higher?a>b:a<b),bWin=a!=null&&b!=null&&a!==b&&!aWin;
+      return `<tr><td>${label}</td><td class="${aWin?"win":""}">${a==null?"–":fmt(a)+unit}</td>
+        <td class="${bWin?"win":""}">${b==null?"–":fmt(b)+unit}</td></tr>`}).join("")}
+    </tbody></table></div>
+    <p style="font-weight:700">${A.score===B.score?"兩款偵探分數打和。":`偵探結論：${A.score>B.score?A.name:B.name} 整體較好（${Math.max(A.score,B.score)} 分對 ${Math.min(A.score,B.score)} 分）。`}</p>`;
+}
+
+/* ---------- report, speech, downloads ---------- */
+function reportText(){
+  const l=state.last;if(!l)return"";
+  const p=l.per100,i=l.intake,lim=l.limits;
+  const line=(label,v,unit)=>v==null?null:`${label}：${fmt(v)}${unit}`;
+  return [`【食物標籤偵探王報告】${l.name}`,
+   `偵探分數：${l.score} 分（${l.grade}）`,
+   `打算食：${fmt(l.eat,0)}${l.type==="drink"?"毫升":"克"}（${LIMITS[l.profile].label}每日上限）`,
+   `每100${l.type==="drink"?"毫升":"克"}：`+[line("能量",p.energy,"千卡"),line("蛋白質",p.protein,"克"),
+     line("總脂肪",p.fat,"克"),line("飽和脂肪",p.satfat,"克"),line("糖",p.sugar,"克"),
+     line("鈉",p.sodium,"毫克")].filter(Boolean).join("、"),
+   i.sodium!=null?`呢個份量嘅鹽：約${fmt(i.sodium/400,2)}克，佔每日上限 ${fmt(i.sodium/lim.sodium*100,0)}%（上限5克）`:null,
+   i.sugar!=null?`呢個份量嘅糖：${fmt(i.sugar)}克（約${fmt(i.sugar/4)}粒方糖），佔每日上限 ${fmt(i.sugar/lim.sugar*100,0)}%`:null,
+   p.sodium>0?`食約${fmt(lim.sodium/p.sodium*100,0)}${l.type==="drink"?"毫升":"克"}就會用晒成日鹽上限`:null,
+   `添加劑／加工配料：${l.ing.additives.length}種（人造合成${l.ing.counts.syn}、加工提取${l.ing.counts.proc}、天然來源${l.ing.counts.nat}）`,
+   l.ing.additives.length?`清單：${l.ing.additives.map(a=>(a.code?a.code+" ":"")+a.name).join("、")}`:null,
+   l.ing.allergens.length?`可能致敏：${l.ing.allergens.join("、")}`:null,
+   "上限參考：食物安全中心引述世衞建議（鹽<5克、糖<50克）；分數為規則估算，非官方評級。"
+  ].filter(Boolean).join("\n");
+}
+$("#copyBtn").addEventListener("click",async()=>{
+  try{await navigator.clipboard.writeText(reportText());toast("複製咗，可以貼去 WhatsApp")}
+  catch(e){const ta=document.createElement("textarea");ta.value=reportText();document.body.appendChild(ta);
+    ta.select();document.execCommand("copy");ta.remove();toast("複製咗")}});
+function download(blob,filename){const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+$("#txtBtn").addEventListener("click",()=>download(new Blob([reportText()],{type:"text/plain;charset=utf-8"}),"食物標籤報告.txt"));
+$("#imgBtn").addEventListener("click",()=>{
+  const lines=[];for(const raw of reportText().split("\n")){
+    let s=raw;while(s.length>26){lines.push(s.slice(0,26));s=s.slice(26)}lines.push(s)}
+  const c=document.createElement("canvas");c.width=840;c.height=120+lines.length*44;
+  const x=c.getContext("2d");x.fillStyle="#fffdf7";x.fillRect(0,0,c.width,c.height);
+  x.fillStyle="#0a4f42";x.fillRect(0,0,c.width,86);
+  x.fillStyle="#fff";x.font="bold 38px sans-serif";x.fillText("食物標籤偵探王",36,56);
+  x.fillStyle="#1d2a26";x.font="30px sans-serif";
+  lines.forEach((s,i)=>x.fillText(s,36,150+i*44));
+  c.toBlob(b=>{download(b,"食物標籤報告.png");toast("下載咗報告圖片")},"image/png");
+});
+let speaking=false;
+$("#speakBtn").addEventListener("click",()=>{
+  if(!("speechSynthesis" in window)){toast("呢部機唔支援讀出功能");return}
+  if(speaking){speechSynthesis.cancel();speaking=false;$("#speakBtn").textContent="廣東話讀報告";return}
+  const l=state.last;if(!l)return;
+  const txt=`${l.name}，偵探分數 ${l.score} 分，${l.grade}。`+
+    (l.intake.sodium!=null?`食 ${fmt(l.eat,0)}${unitWord()}，鹽約 ${fmt(l.intake.sodium/400,1)} 克，佔成日上限 ${fmt(l.intake.sodium/l.limits.sodium*100,0)}%。`:"")+
+    (l.intake.sugar!=null?`糖 ${fmt(l.intake.sugar)} 克，約 ${fmt(l.intake.sugar/4)} 粒方糖。`:"")+
+    `查到 ${l.ing.additives.length} 種添加劑，其中 ${l.ing.counts.syn} 種係人造合成。`+
+    (l.ing.allergens.length?`可能致敏成分：${l.ing.allergens.join("、")}。`:"");
+  const u=new SpeechSynthesisUtterance(txt);u.lang="zh-HK";u.rate=0.95;
+  const v=speechSynthesis.getVoices().find(v=>/zh[-_]HK|yue|cantonese/i.test(v.lang+v.name));
+  if(v)u.voice=v;
+  u.onend=u.onerror=()=>{speaking=false;$("#speakBtn").textContent="廣東話讀報告"};
+  speaking=true;$("#speakBtn").textContent="停止朗讀";speechSynthesis.speak(u);
+});
+
+/* ---------- E-number explorer ---------- */
+const E_CATS=["全部","色素","防腐劑","抗氧化劑","乳化劑","增稠劑","增味劑","甜味劑","酸度調節劑"];
+let eCat="全部";
+$("#eCats").innerHTML=E_CATS.map(c=>`<button type="button" data-cat="${c}" aria-pressed="${c==="全部"}">${c}</button>`).join("");
+$("#eCats").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;eCat=b.dataset.cat;
+  $$("#eCats button").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));renderE()});
+$("#eSearch").addEventListener("input",renderE);
+function renderE(){
+  const q=$("#eSearch").value.trim().toLowerCase();
+  const rows=Object.entries(ADDITIVES).filter(([code,[name,cat]])=>
+    (eCat==="全部"||cat.includes(eCat))&&
+    (!q||code.includes(q.replace(/^e/,""))||name.toLowerCase().includes(q)||cat.includes(q)));
+  $("#eList").innerHTML=rows.length?rows.slice(0,60).map(([code,[name,cat,origin]])=>
+    `<div class="ecard"><b>E${code.toUpperCase()}</b><span class="tag ${origin==="syn"?"syn":origin==="nat"?"nat":"proc"}">${ORIGIN_LABEL[origin]}</span>
+     <div>${name}</div><small>${cat}</small></div>`).join("")
+    :'<p class="empty">搵唔到，試下打編號數字或者名稱。</p>';
+}
+
+/* ---------- photo OCR (on-device, Tesseract.js) ---------- */
+$("#photoBtn").addEventListener("click",()=>$("#photoInput").click());
+$("#photoInput").addEventListener("change",e=>{if(e.target.files[0])runOCR(e.target.files[0])});
+const drop=$("#drop");
+["dragover","dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();
+  drop.style.borderColor=ev==="dragover"?"var(--amber)":"";
+  if(ev==="drop"&&e.dataTransfer.files[0])runOCR(e.dataTransfer.files[0])}));
+document.addEventListener("paste",e=>{const f=[...(e.clipboardData?.files||[])][0];if(f)runOCR(f)});
+async function runOCR(file){
+  const status=$("#ocrStatus"),bar=$("#ocrProgress"),fill=bar.querySelector("i"),btn=$("#photoBtn");
+  const img=$("#photoPreview");img.src=URL.createObjectURL(file);img.hidden=false;
+  if(typeof Tesseract==="undefined"){status.textContent="認字引擎載入唔到（可能冇網絡），請用「貼上文字」或者「手入數字」。";return}
+  btn.disabled=true;bar.style.display="block";fill.style.width="5%";
+  status.textContent="認字中…第一次要下載中文認字包，要等一陣。";
+  try{
+    const {data}=await Tesseract.recognize(file,"chi_tra+eng",{logger:m=>{
+      if(m.status==="recognizing text"){fill.style.width=Math.round(20+m.progress*80)+"%";
+        status.textContent=`認字中… ${Math.round(m.progress*100)}%`}
+      else if(m.status&&m.progress!=null){fill.style.width=Math.round(m.progress*20)+"%";
+        status.textContent="準備認字引擎…"}}});
+    const text=(data.text||"").trim();
+    if(!text){status.textContent="認唔到字。試下影近啲、光啲，或者用「手入數字」。";return}
+    $("#labelText").value=text;state.ingredientsText=text;
+    const {found,serving,basis}=parseNutritionText(text);
+    const cur=readNutrition();writeNutrition({...cur,...found});
+    if(serving){$("#servingSize").value=serving;$("#eatAmount").value=serving;$("#eatRange").value=Math.min(500,serving)}
+    if(basis){state.basis=basis;$$("#basisSeg button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.basis===basis?"true":"false"))}
+    status.textContent=`認完！抽到 ${Object.keys(found).length} 項營養數字。請去「貼上文字」核對認錯嘅字，數字格亦可以改。`;
+    analyze();$("#resultCard").scrollIntoView({behavior:"smooth"});
+  }catch(err){status.textContent="認字失敗（可能冇網絡下載認字包）。請用「貼上文字」或者「手入數字」。"}
+  finally{btn.disabled=false;bar.style.display="none"}
+}
+
+/* ---------- init with first sample ---------- */
+renderE();
+(function init(){const s=SAMPLES[0];$("#labelText").value=s.ingredients;state.ingredientsText=s.ingredients;
+  writeNutrition(s.n);analyze()})();
+</script>
+</body>
+</html>
