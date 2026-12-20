@@ -185,6 +185,7 @@ footer a{color:var(--teal-dark);padding:6px 0;display:inline-block}
   <p class="sub">影相認字、貼上文字，或者自己入營養表數字，三樣都得。認錯字可以喺下面改返。</p>
   <div class="tabs" role="tablist" aria-label="輸入方法">
     <button type="button" role="tab" data-tab="photo" aria-selected="true">影相認字</button>
+    <button type="button" role="tab" data-tab="barcode" aria-selected="false">掃條碼</button>
     <button type="button" role="tab" data-tab="text" aria-selected="false">貼上文字</button>
     <button type="button" role="tab" data-tab="manual" aria-selected="false">手入數字</button>
     <button type="button" role="tab" data-tab="sample" aria-selected="false">試玩範例</button>
@@ -200,6 +201,19 @@ footer a{color:var(--teal-dark);padding:6px 0;display:inline-block}
       <div class="progress" id="ocrProgress"><i></i></div>
       <p class="status" id="ocrStatus" aria-live="polite"></p>
     </div>
+  </div>
+
+  <div class="tabpane" id="pane-barcode">
+    <p class="sub">入條碼號碼，或者用相機掃描，查 Open Food Facts 眾包資料庫（免費、免登入；香港產品未必齊，查唔到就用影相認字）。查詢時只會傳送條碼號碼。</p>
+    <label class="lab" for="barcodeInput">條碼號碼</label>
+    <input type="text" id="barcodeInput" inputmode="numeric" autocomplete="off" placeholder="例如 3017620422003">
+    <div class="btnrow">
+      <button type="button" class="bigbtn" id="barcodeBtn">查條碼</button>
+      <button type="button" class="bigbtn" id="scanBtn">相機掃描</button>
+    </div>
+    <video id="scanVideo" playsinline muted hidden style="width:100%;border-radius:12px;margin-top:10px"></video>
+    <p class="status" id="barcodeStatus" aria-live="polite"></p>
+    <p class="sub">資料來源：<a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>（ODbL 授權）。眾包資料可能唔齊或過時，請核對包裝標籤。</p>
   </div>
 
   <div class="tabpane" id="pane-text">
@@ -865,6 +879,75 @@ function renderE(){
      <div>${name}</div><small>${cat}</small></div>`).join("")
     :'<p class="empty">搵唔到，試下打編號數字或者名稱。</p>';
 }
+
+
+/* ---------- barcode lookup (Open Food Facts) ---------- */
+function normalizeBarcode(t){return (t||"").replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[^0-9]/g,"")}
+function validBarcode(code){
+  if(![8,12,13,14].includes(code.length))return false;
+  const d=[...code].map(Number),check=d.pop();let sum=0;
+  d.reverse().forEach((n,i)=>{sum+=n*(i%2===0?3:1)});
+  return (10-(sum%10))%10===check;
+}
+function offNutrition(nut){
+  const g=k=>{const v=parseFloat(nut[k]);return isNaN(v)?null:v};
+  let energy=g("energy-kcal_100g");if(energy==null&&g("energy_100g")!=null)energy=Math.round(g("energy_100g")/4.184);
+  let sodium=g("sodium_100g");sodium=sodium==null?(g("salt_100g")==null?null:g("salt_100g")*400):sodium*1000;
+  return {energy,protein:g("proteins_100g"),fat:g("fat_100g"),satfat:g("saturated-fat_100g"),
+    transfat:g("trans-fat_100g"),carbs:g("carbohydrates_100g"),sugar:g("sugars_100g"),
+    fibre:g("fiber_100g"),sodium:sodium==null?null:Math.round(sodium)};
+}
+let scanStream=null,scanTimer=null;
+function stopScan(){if(scanTimer)clearInterval(scanTimer);scanTimer=null;
+  if(scanStream)scanStream.getTracks().forEach(t=>t.stop());scanStream=null;
+  const v=$("#scanVideo");if(v){v.hidden=true;v.srcObject=null}}
+async function lookupBarcode(raw){
+  const code=normalizeBarcode(raw),status=$("#barcodeStatus");
+  $("#barcodeInput").value=code;
+  if(!validBarcode(code)){status.textContent="條碼號碼唔啱（要 8／12／13／14 位連檢查碼），請核對再入，或者用影相認字。";return}
+  status.textContent="查緊 Open Food Facts…";
+  try{
+    const fields="product_name,product_name_zh,brands,ingredients_text,ingredients_text_zh,additives_tags,allergens_tags,nutriments,serving_quantity,serving_size,categories_tags";
+    const r=await fetch("https://world.openfoodfacts.org/api/v2/product/"+code+".json?fields="+fields);
+    if(r.status===429){status.textContent="查詢太密，請等陣再試，或者用影相認字。";return}
+    const data=await r.json();
+    if(!data||data.status!==1||!data.product){
+      status.textContent="Open Food Facts 查唔到呢個條碼（香港產品未必有記錄）。請改用影相認字或手入數字。";return}
+    const pr=data.product,nut=offNutrition(pr.nutriments||{});
+    const name=pr.product_name_zh||pr.product_name||"條碼產品";
+    $("#foodName").value=String(name).slice(0,40);
+    const isDrink=(pr.categories_tags||[]).some(c=>/beverage|drink|soda|juice|milk/.test(c));
+    state.type=isDrink?"drink":"solid";state.basis="per100";
+    $$("#typeSeg button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.type===state.type?"true":"false"));
+    $$("#basisSeg button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.basis==="per100"?"true":"false"));
+    let ing=pr.ingredients_text_zh||pr.ingredients_text||"";
+    if(!ing&&(pr.additives_tags||[]).length)ing="添加劑："+pr.additives_tags.map(a=>a.replace(/^en:e/i,"E")).join("、");
+    $("#labelText").value=ing;state.ingredientsText=ing;
+    const serv=parseFloat(pr.serving_quantity);
+    if(!isNaN(serv)&&serv>0){$("#servingSize").value=serv;$("#eatAmount").value=serv;$("#eatRange").value=Math.min(500,serv)}
+    writeNutrition(nut);analyze();
+    const filled=Object.values(nut).filter(v=>v!=null).length;
+    status.textContent="查到「"+name+"」，填咗 "+filled+" 項營養數字（每100克／毫升）。資料來源 Open Food Facts（ODbL），請核對包裝。";
+    $("#resultCard").scrollIntoView({behavior:"smooth",block:"start"});
+  }catch(e){status.textContent="查唔到（可能冇網絡）。請改用影相認字或手入數字。"}
+}
+$("#barcodeBtn").addEventListener("click",()=>lookupBarcode($("#barcodeInput").value));
+$("#barcodeInput").addEventListener("keydown",e=>{if(e.key==="Enter")lookupBarcode(e.target.value)});
+$("#scanBtn").addEventListener("click",async()=>{
+  const status=$("#barcodeStatus");
+  if(!("BarcodeDetector" in window)||!navigator.mediaDevices?.getUserMedia){
+    status.textContent="呢部機／瀏覽器唔支援相機掃條碼，請手入號碼或者用影相認字。";return}
+  try{
+    stopScan();
+    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+    const v=$("#scanVideo");v.srcObject=scanStream;v.hidden=false;await v.play();
+    const det=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e"]});
+    status.textContent="掃描緊，將條碼對準鏡頭…";
+    scanTimer=setInterval(async()=>{try{const codes=await det.detect(v);
+      if(codes.length){stopScan();lookupBarcode(codes[0].rawValue)}}catch(e){}},400);
+  }catch(e){stopScan();status.textContent="開唔到相機，請手入號碼或者用影相認字。"}
+});
+$$(".tabs button").forEach(b=>b.addEventListener("click",()=>{if(b.dataset.tab!=="barcode")stopScan()}));
 
 /* ---------- photo OCR (on-device, Tesseract.js) ---------- */
 $("#photoBtn").addEventListener("click",()=>$("#photoInput").click());
