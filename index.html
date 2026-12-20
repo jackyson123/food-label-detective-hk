@@ -137,6 +137,22 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:p
 .tag.nat{background:var(--green-soft);color:var(--green)}
 .tag.proc{background:var(--amber-soft);color:#8a5d00}
 @media(prefers-color-scheme:dark){.tag.proc{color:var(--amber)}}
+/* 7-day history */
+.histhead{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline;margin-top:18px}
+.histhead h3{margin:0}
+.histgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.histday{border:1.5px solid var(--line);border-radius:14px;padding:11px 12px;background:var(--input)}
+.histday.today{border-color:var(--teal)}
+.histday.over{border-color:var(--red);background:var(--red-soft)}
+.histday .hd{font-weight:800;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.histday .cnt{color:var(--muted);font-size:.86rem;font-weight:500}
+.histday .none{color:var(--muted);margin-top:6px}
+.overtag{display:inline-block;background:var(--red);color:#fff;border-radius:999px;padding:1px 9px;
+  font-size:.8rem;font-weight:700;margin-top:6px}
+@media(prefers-color-scheme:dark){.overtag{color:#2a0a08}}
+.histbar{margin-top:7px;font-size:.86rem}
+.histbar .bl{display:flex;justify-content:space-between;gap:6px}
+.histbar .track{height:9px;margin-top:2px}
 footer{color:var(--muted);font-size:.9rem;margin-top:22px;padding:0 4px}
 footer a{color:var(--teal-dark);padding:6px 0;display:inline-block}
 .btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
@@ -306,10 +322,14 @@ footer a{color:var(--teal-dark);padding:6px 0;display:inline-block}
 
 <section class="card" aria-label="今日累計">
   <h2><span class="no">4</span>今日累計</h2>
-  <p class="sub">將食過嘅嘢加埋，睇下今日鹽、糖、脂肪去到邊。紀錄只喺今次開啟有效，關閉後唔會保存。</p>
+  <p class="sub">將食過嘅嘢加埋，睇下今日鹽、糖、脂肪去到邊。紀錄會按日期儲喺呢部裝置嘅瀏覽器入面，關閉再開都仲喺度，只保留最近 7 日，唔會上傳去任何伺服器。</p>
   <div id="dailyList"></div>
   <div id="dailyTotals"></div>
-  <div class="btnrow"><button type="button" class="bigbtn ghost" id="clearDailyBtn">清除今日累計</button></div>
+  <div id="historyBox"></div>
+  <div class="btnrow">
+    <button type="button" class="bigbtn ghost" id="clearDailyBtn">清除今日累計</button>
+    <button type="button" class="bigbtn ghost" id="clearHistoryBtn">清除全部 7 日紀錄</button>
+  </div>
 </section>
 
 <section class="card" aria-label="兩款食物對比">
@@ -762,30 +782,154 @@ function analyze(){
     :(total?`<div class="warn ok"><b>可能致敏成分</b><p style="margin:4px 0">喺成分表入面認唔到常見致敏原，但生產線交叉污染要睇包裝聲明。</p></div>`:"");
   renderDaily();renderCompare();
 }
-/* ---------- daily cumulative & compare ---------- */
+/* ---------- daily cumulative (permanent, by date) & compare ---------- */
+const DAILY_KEY="foodLabelDetective.daily.v1",DAILY_KEEP_DAYS=7;
+const DAILY_KEYS=["energy","sodium","sugar","fat","satfat"];
+const escHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function dateKey(d=new Date()){
+  const p=n=>String(n).padStart(2,"0");
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
+function parseDateKey(key){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(key||"");if(!m)return null;
+  const d=new Date(+m[1],+m[2]-1,+m[3]);
+  return dateKey(d)===key?d:null;
+}
+function shiftDateKey(key,delta){
+  const d=parseDateKey(key);if(!d)return key;
+  d.setDate(d.getDate()+delta);return dateKey(d);
+}
+function last7DateKeys(today=dateKey()){
+  return Array.from({length:DAILY_KEEP_DAYS},(_,i)=>shiftDateKey(today,i-(DAILY_KEEP_DAYS-1)));
+}
+function sanitizeDailyItem(item){
+  if(!item||typeof item!=="object")return null;
+  const intake={};
+  for(const n of NUTRIENTS){
+    const v=item.intake?item.intake[n.key]:null;
+    if(typeof v==="number"&&isFinite(v)&&v>=0)intake[n.key]=v;
+  }
+  return {name:String(item.name||"未命名食物").slice(0,80),
+    eat:(typeof item.eat==="number"&&isFinite(item.eat)&&item.eat>0)?item.eat:0,
+    type:item.type==="drink"?"drink":"solid",intake};
+}
+function pruneDailyStore(store,today=dateKey()){
+  const keep=new Set(last7DateKeys(today)),days={};
+  for(const key of Object.keys(store.days||{})){
+    if(!keep.has(key)||!Array.isArray(store.days[key]))continue;
+    days[key]=store.days[key].map(sanitizeDailyItem).filter(Boolean);
+  }
+  return {v:1,days};
+}
+function loadDailyStore(){
+  try{
+    const raw=localStorage.getItem(DAILY_KEY);
+    if(!raw)return {v:1,days:{}};
+    const parsed=JSON.parse(raw);
+    if(!parsed||typeof parsed!=="object"||!parsed.days||typeof parsed.days!=="object")
+      return {v:1,days:{}};
+    return pruneDailyStore(parsed);
+  }catch(e){return {v:1,days:{}}}
+}
+let dailyStore=loadDailyStore(),dailyDate=dateKey();
+function saveDailyStore(){
+  dailyStore=pruneDailyStore(dailyStore);
+  if(!dailyStore.days[dailyDate])dailyStore.days[dailyDate]=[];
+  state.daily=dailyStore.days[dailyDate];
+  try{localStorage.setItem(DAILY_KEY,JSON.stringify(dailyStore));return true}
+  catch(e){return false}
+}
+function todayItems(){
+  const today=dateKey();
+  if(today!==dailyDate){dailyDate=today;dailyStore=pruneDailyStore(dailyStore,today)}
+  if(!dailyStore.days[dailyDate])dailyStore.days[dailyDate]=[];
+  state.daily=dailyStore.days[dailyDate];
+  return state.daily;
+}
+function persistDaily(okMsg){
+  const ok=saveDailyStore();
+  toast(ok?okMsg:"紀錄未能保存（瀏覽器儲存受限／私隱模式），今次開啟仍然睇到");
+  renderDaily();
+}
+todayItems();saveDailyStore();
+/* 開住過午夜就自動轉去新一日 */
+setInterval(()=>{if(dateKey()!==dailyDate){todayItems();renderDaily()}},60000);
 $("#addDailyBtn").addEventListener("click",()=>{
   if(!state.last)return;
-  state.daily.push({name:state.last.name,eat:state.last.eat,type:state.last.type,intake:{...state.last.intake}});
-  toast("加咗入今日累計");renderDaily();
+  todayItems().push(sanitizeDailyItem({name:state.last.name,eat:state.last.eat,
+    type:state.last.type,intake:{...state.last.intake}}));
+  persistDaily("加咗入今日累計，已保存");
   $("#dailyList").scrollIntoView({behavior:"smooth",block:"center"});
 });
-$("#clearDailyBtn").addEventListener("click",()=>{state.daily=[];renderDaily();toast("清除咗")});
+$("#clearDailyBtn").addEventListener("click",()=>{
+  todayItems().length=0;persistDaily("清除咗今日累計")});
+$("#clearHistoryBtn").addEventListener("click",()=>{
+  dailyStore={v:1,days:{}};dailyDate=dateKey();todayItems();
+  persistDaily("清除咗全部 7 日紀錄")});
+function daySums(items){
+  const sum={};
+  for(const d of items)for(const k in d.intake)
+    if(d.intake[k]!=null)sum[k]=(sum[k]||0)+d.intake[k];
+  return sum;
+}
+function overLimitKeys(sum,limits){
+  return DAILY_KEYS.filter(k=>sum[k]!=null&&limits[k]>0&&sum[k]>=limits[k]);
+}
+function renderHistory(limits){
+  const box=$("#historyBox");if(!box)return;
+  const keys=last7DateKeys(),today=keys[keys.length-1],yesterday=keys[keys.length-2];
+  const week=["日","一","二","三","四","五","六"];
+  let overDays=0,recordedDays=0;
+  const cards=keys.map(key=>{
+    const items=(dailyStore.days[key]||[]),sum=daySums(items),over=overLimitKeys(sum,limits);
+    if(items.length)recordedDays++;
+    if(over.length)overDays++;
+    const d=parseDateKey(key);
+    const label=key===today?"今日":key===yesterday?"昨日"
+      :`${d.getMonth()+1}月${d.getDate()}日`;
+    const bars=["sodium","sugar","fat"].filter(k=>sum[k]!=null).map(k=>{
+      const n=NUTRIENTS.find(x=>x.key===k),pct=sum[k]/limits[k]*100;
+      const cls=pct>=100?"over":pct>=70?"mid":"";
+      return `<div class="histbar"><div class="bl"><span>${n.label}</span>
+        <span>${fmt(pct,0)}%</span></div>
+        <div class="track"><i class="${cls}" style="width:${Math.min(100,pct)}%"></i></div></div>`;
+    }).join("");
+    return `<div class="histday${key===today?" today":""}${over.length?" over":""}">
+      <div class="hd"><span>${label}（星期${week[d.getDay()]}）</span>
+      <span class="cnt">${items.length?items.length+" 樣":""}</span></div>
+      ${items.length?`<div class="cnt">${fmt(sum.energy,0)}千卡・鈉${fmt(sum.sodium,0)}毫克・糖${fmt(sum.sugar)}克</div>${bars}
+        ${over.length?`<span class="overtag">⚠️ 超上限：${over.map(k=>NUTRIENTS.find(x=>x.key===k).label).join("、")}</span>`:""}`
+        :'<div class="none">未有紀錄</div>'}
+    </div>`;
+  }).join("");
+  box.innerHTML=`<div class="histhead"><h3>最近 7 日趨勢</h3>
+    <span class="cnt">用而家揀嘅「${limits.label}」每日上限計</span></div>
+    <p class="sub" style="margin:4px 0 0">${recordedDays
+      ?`最近 7 日有 ${recordedDays} 日有紀錄，其中 <b>${overDays} 日</b>超咗上限${overDays?"（紅色標記）":"，做得好！"}`
+      :"未有任何紀錄。喺上面報告㩒「加入今日累計」，就會開始儲低趨勢。"}</p>
+    <div class="histgrid">${cards}</div>`;
+}
 function renderDaily(){
   const box=$("#dailyList"),tot=$("#dailyTotals");if(!box)return;
-  if(!state.daily.length){box.innerHTML='<p class="empty">未加入任何食物。</p>';tot.innerHTML="";return}
-  box.innerHTML=state.daily.map((d,i)=>`<div class="listitem"><span><b>${d.name}</b>
+  todayItems();
+  const limits=LIMITS[state.profile];
+  if(!state.daily.length){
+    box.innerHTML='<p class="empty">今日未加入任何食物。</p>';tot.innerHTML="";
+    renderHistory(limits);return;
+  }
+  box.innerHTML=state.daily.map((d,i)=>`<div class="listitem"><span><b>${escHtml(d.name)}</b>
     ${fmt(d.eat,0)}${d.type==="drink"?"毫升":"克"}・${fmt(d.intake.energy,0)}千卡・鈉${fmt(d.intake.sodium,0)}毫克・糖${fmt(d.intake.sugar)}克</span>
     <button type="button" data-del="${i}">刪除</button></div>`).join("");
   box.querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",()=>{
-    state.daily.splice(+b.dataset.del,1);renderDaily()}));
-  const limits=LIMITS[state.profile],sum={};
-  for(const d of state.daily)for(const k in d.intake)if(d.intake[k]!=null)sum[k]=(sum[k]||0)+d.intake[k];
-  tot.innerHTML=["energy","sodium","sugar","fat","satfat"].filter(k=>sum[k]!=null).map(k=>{
+    todayItems().splice(+b.dataset.del,1);persistDaily("刪除咗")}));
+  const sum=daySums(state.daily);
+  tot.innerHTML=DAILY_KEYS.filter(k=>sum[k]!=null).map(k=>{
     const n=NUTRIENTS.find(x=>x.key===k),pct=sum[k]/limits[k]*100;
     const cls=pct>=100?"over":pct>=70?"mid":"";
     return `<div class="bar"><div class="bl"><span>今日${n.label} ${fmt(pct,0)}%</span>
       <span>${fmt(sum[k])}${n.unit} / 上限 ${limits[k]}${n.unit}${pct>=100?"・已經超咗！":""}</span></div>
       <div class="track"><i class="${cls}" style="width:${Math.min(100,pct)}%"></i></div></div>`}).join("");
+  renderHistory(limits);
 }
 $("#setABtn").addEventListener("click",()=>{state.compareA=snapshot();toast("設咗做對比 A");renderCompare()});
 $("#setBBtn").addEventListener("click",()=>{state.compareB=snapshot();toast("設咗做對比 B");renderCompare()});
